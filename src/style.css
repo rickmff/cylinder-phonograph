@@ -17,8 +17,9 @@ canvas#gl.drag{cursor:grabbing}
 #bHelp,#bHelpTop{color:#f4dca6;background:rgba(210,172,98,.17);box-shadow:inset 0 0 0 1px rgba(210,172,98,.6)}
 #bHelp:hover,#bHelp:focus-visible,#bHelpTop:hover,#bHelpTop:focus-visible{color:#fff3d6;background:rgba(210,172,98,.28);box-shadow:inset 0 0 0 1px rgba(232,196,128,.9),0 0 16px rgba(210,172,98,.4)}
 #bHelp svg.ic,#bHelpTop svg.ic{stroke-width:1.9}
-#bHelp:not(.seen)::after,#bHelpTop:not(.seen)::after{content:'';position:absolute;inset:0;border-radius:50%;pointer-events:none;animation:helpPulse 2.4s ease-out infinite}
-@keyframes helpPulse{0%{box-shadow:0 0 0 0 rgba(210,172,98,.55)}70%,100%{box-shadow:0 0 0 9px rgba(210,172,98,0)}}
+#bHelp:not(.seen)::after,#bHelpTop:not(.seen)::after{content:'';position:absolute;inset:0;border-radius:50%;pointer-events:none;box-shadow:0 0 0 2px rgba(210,172,98,.55);will-change:transform,opacity;animation:helpPulse 2.4s ease-out infinite}
+/* transform and opacity only: the compositor runs the pulse, so it never repaints the page over the canvas */
+@keyframes helpPulse{0%{transform:scale(1);opacity:1}70%,100%{transform:scale(1.42);opacity:0}}
 @media (prefers-reduced-motion:reduce){#bHelp::after,#bHelpTop::after{animation:none}}
 #burger span{display:block;width:16px;height:1.5px;background:var(--ink);border-radius:1px;transition:transform .2s,opacity .2s}
 #burger.open span:nth-child(1){transform:translateY(5.5px) rotate(45deg)}#burger.open span:nth-child(2){opacity:0}#burger.open span:nth-child(3){transform:translateY(-5.5px) rotate(-45deg)}

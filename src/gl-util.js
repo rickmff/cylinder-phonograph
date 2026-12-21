@@ -2,11 +2,17 @@
 
 import { gl } from './context.js';
 
-function shader(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
- if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){const log=gl.getShaderInfoLog(s);console.error(log+'\n'+src.split('\n').map((l,i)=>(i+1)+': '+l).join('\n'));throw new Error(log)}return s}
-function program(vs,fs){const p=gl.createProgram();gl.attachShader(p,shader(gl.VERTEX_SHADER,vs));gl.attachShader(p,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(p);
- if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));const u={},n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);
+// Programs are built in two steps so the GPU can compile them all in parallel: `link` only queues the work,
+// `finish` waits for it, checks it and reads the uniforms. Asking for a status right after each link would serialise them.
+function link(vs,fs){const p=gl.createProgram(),a=gl.createShader(gl.VERTEX_SHADER),b=gl.createShader(gl.FRAGMENT_SHADER);
+ gl.shaderSource(a,vs);gl.compileShader(a);gl.shaderSource(b,fs);gl.compileShader(b);gl.attachShader(p,a);gl.attachShader(p,b);gl.linkProgram(p);return{p,a,b,vs,fs}}
+function finish(L){const p=L.p;
+ if(!gl.getProgramParameter(p,gl.LINK_STATUS)){for(const[s,src]of[[L.a,L.vs],[L.b,L.fs]])if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){const log=gl.getShaderInfoLog(s);console.error(log+'\n'+src.split('\n').map((l,i)=>(i+1)+': '+l).join('\n'));throw new Error(log)}
+  throw new Error(gl.getProgramInfoLog(p))}
+ gl.deleteShader(L.a);gl.deleteShader(L.b);const u={},n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);
  for(let i=0;i<n;i++){const nm=gl.getActiveUniform(p,i).name.replace(/\[0\]$/,'');u[nm]=gl.getUniformLocation(p,nm)}return{p,u}}
+const program=(vs,fs)=>finish(link(vs,fs));
+const programs=pairs=>pairs.map(([vs,fs])=>link(vs,fs)).map(finish);
 let CUR=null;const use=P=>{if(CUR!==P){gl.useProgram(P.p);CUR=P}};
 const U={f(n,v){const l=CUR.u[n];if(l)gl.uniform1f(l,v)},i(n,v){const l=CUR.u[n];if(l)gl.uniform1i(l,v)},v2(n,a,b){const l=CUR.u[n];if(l)gl.uniform2f(l,a,b)},
  v3(n,a){const l=CUR.u[n];if(l)gl.uniform3fv(l,a)},v4(n,a){const l=CUR.u[n];if(l)gl.uniform4fv(l,a)},m3(n,m){const l=CUR.u[n];if(l)gl.uniformMatrix3fv(l,false,m)},m4(n,m){const l=CUR.u[n];if(l)gl.uniformMatrix4fv(l,false,m)}};
@@ -22,4 +28,4 @@ function fbOf(t,depth){const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAM
 function rbo(fmt,w,h,s=0){const r=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,r);if(s>0)gl.renderbufferStorageMultisample(gl.RENDERBUFFER,s,fmt,w,h);else gl.renderbufferStorage(gl.RENDERBUFFER,fmt,w,h);return r}
 const VAO0=gl.createVertexArray();const drawFS=()=>{gl.bindVertexArray(VAO0);gl.drawArrays(gl.TRIANGLES,0,3)};
 
-export { CUR, U, drawFS, fbOf, program, rbo, tex2D, upload, use };
+export { CUR, U, drawFS, fbOf, program, programs, rbo, tex2D, upload, use };
