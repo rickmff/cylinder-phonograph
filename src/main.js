@@ -60,8 +60,8 @@ updateUI();
 addEventListener('resize',resize);
 let tPrev=performance.now(),tStart=tPrev,frames=0;
 function frame(now){
- const dt=Math.max(0,Math.min(0.05,(now-tPrev)/1000));tPrev=Math.max(tPrev,now);frames++;
- if(!FIXED)adaptQuality(dt,now,frames);
+ const raw=now-tPrev,dt=Math.max(0,Math.min(0.05,raw/1000));tPrev=Math.max(tPrev,now);frames++;
+ if(!FIXED&&frames>1)adaptQuality(raw,now);
  // mechanics: the audio callback drives them while sound runs; otherwise integrate here
  const live=!!(AE.ctx&&AE.ctx.state==='running');
  if(!live){const t0=mach.time;mechStep(dt);if(mach.hand.on){const a0=(now-mach.hand.t)/1000;for(let k=0;k<8;k++)handStep(dt/8,a0+k*dt/8)}else mach.rot+=mach.omega*wow(t0)*dt;if(mach.mode==='play'&&mach.motorOn&&mach.nOff+mach.rot/(2*Math.PI)>=endTurn())mach.endPlay=true}
@@ -91,7 +91,7 @@ function frame(now){
  const dc=app.crankTarget-state.crank,stp=Math.sign(dc)*Math.min(Math.abs(dc),dt*(2.4+Math.abs(dc)*0.8));state.crank+=stp;if(stp>0){mach.spring=Math.min(1,mach.spring+stp/(2*Math.PI)*0.07);ratchet(stp)}
  if(VIEWS.stylus.follow&&view==='stylus')camT.t[0]=state.cx;
  const kk=1-Math.exp(-dt*7);cam.yaw+=(camT.yaw-cam.yaw)*kk;cam.pitch+=(camT.pitch-cam.pitch)*kk;cam.dist+=(camT.dist-cam.dist)*kk;cam.t=V3.lerp(cam.t,camT.t,kk);
- if(!QS.has('norender'))render(now/1000);
+ if(!QS.has('norender'))render(now/1000,frames===1&&!QS.has('frames'));
  tourLive(now);
  {const tc=$('#tour'),tgt=tc.hidden?0:Math.min(0.8,(tc.offsetHeight+28)/Math.max(1,innerHeight));state.lens=(state.lens||0)+(tgt-(state.lens||0))*(1-Math.exp(-dt*6))}
  if(now-uiT>110){uiT=now;const rec=mach.mode==='rec',rps=mach.rpm/60,cy=curCyl(),pl=mach.mode==='play'&&mach.motorOn;
@@ -105,7 +105,7 @@ function frame(now){
   {const t=$('#toast'),on=now<msgT&&$('#shelf').hidden;t.classList.toggle('on',on);if(on&&t.innerHTML!==msg)t.innerHTML=msg}
   if(rec){$('#lvb').style.width=Math.min(100,mach.lvl/44*100).toFixed(0)+'%';$('#lvi').classList.toggle('hot',now-mach.clip<600)}
   if(tipFor)showTip(tipFor)}
- if(!started){started=true;setTimeout(()=>$('#loading').classList.add('gone'),60)}
+ if(!started&&frames>=3){started=true;setTimeout(()=>$('#loading').classList.add('gone'),60)}   // after the warm-up frame and the first normal ones
  if(frames>=MAXF){gl.finish();document.title='done:'+((performance.now()-tStart)/frames).toFixed(0)+'ms';return}
  requestAnimationFrame(frame)}
 let started=false;

@@ -83,21 +83,31 @@ function microState(dist,asp,fov){const t=cam.t,ry=t[1]-YM,rz=t[2]-ZM,rT=Math.hy
 let lastVP=null;
 let lastInvVP=null;
 let lastEye=[0,0,1];
-let scale=1,emaMs=16,lastAdj=0,W=0,H=0;
+// Adaptive resolution. Pixel cost grows with scale², so a slow frame jumps straight to the scale that should fit
+// instead of creeping down 0.12 at a time. The scale is kept for the next visit, a little higher, so it probes upward again.
+const SCALE_KEY='phonograph-scale',SMIN=0.5,TARGET_MS=20,WARM=4,WIN=9;
+let scale=1;try{const v=parseFloat(localStorage.getItem(SCALE_KEY));if(v>=SMIN&&v<1)scale=Math.min(1,v+0.2)}catch(e){}
+let lastAdj=0,warm=0,W=0,H=0;const RECENT=[];
+function setScale(s){scale=s;try{localStorage.setItem(SCALE_KEY,s.toFixed(2))}catch(e){}resize()}
 function resize(){const dpr=Math.min(window.devicePixelRatio||1,2);const cw=canvas.clientWidth,ch=canvas.clientHeight;
  let w=Math.round(cw*dpr*scale),h=Math.round(ch*dpr*scale);const cap=2.8e6;if(w*h>cap){const k=Math.sqrt(cap/(w*h));w=Math.round(w*k);h=Math.round(h*k)}
- if(w!==W||h!==H||!RT){W=w;H=h;canvas.width=w;canvas.height=h;makeRT(w,h)}
-
+ if(w!==W||h!==H||!RT){W=w;H=h;canvas.width=w;canvas.height=h;makeRT(w,h);warm=0;RECENT.length=0}
 }
-function adaptQuality(dt,now,frames){emaMs=emaMs*0.92+(dt*1000)*0.08;if(now-lastAdj>1600&&frames>20){lastAdj=now;if(emaMs>24&&scale>0.55){scale=Math.max(0.55,scale-0.12);resize()}else if(emaMs<13&&scale<1){scale=Math.min(1,scale+0.08);resize()}}} // lower the render scale when frames run slow, raise it again with headroom
-function render(time){
+function adaptQuality(ms,now){
+ if(document.hidden)return;
+ if(warm<WARM){warm++;lastAdj=now;return}   // the first frames after new targets pay for driver setup: don't judge by them
+ RECENT.push(Math.min(ms,1000));if(RECENT.length>WIN)RECENT.shift();if(RECENT.length<WIN)return;
+ const med=[...RECENT].sort((x,y)=>x-y)[WIN>>1],wait=now-lastAdj;   // the median ignores a lone hitch (a GC, a tab switch)
+ if(med>TARGET_MS+4&&wait>400&&scale>SMIN){lastAdj=now;setScale(Math.max(SMIN,scale*clamp(Math.sqrt(TARGET_MS/med),0.6,0.92)))}
+ else if(med<13&&wait>3000&&scale<1){lastAdj=now;setScale(Math.min(1,scale+0.08))}}
+function render(time,warmup=false){
  const asp=W/H,fov=0.52,dist=cam.dist*Math.max(1,1.2/asp);
  const eye=V3.add(cam.t,[Math.sin(cam.yaw)*Math.cos(cam.pitch)*dist,Math.sin(cam.pitch)*dist,Math.cos(cam.yaw)*Math.cos(cam.pitch)*dist]);
  {const ry=eye[1]-YM,rz=eye[2]-ZM,r=Math.hypot(ry,rz),minR=RC+Math.max(0.00025,dist*0.05);   // never inside the wax
   if(!swap.phase&&eye[0]>CYL0-0.001&&eye[0]<CYL0+CYLL+0.001&&r<minR){const k=minR/Math.max(r,1e-6);eye[1]=YM+ry*k;eye[2]=ZM+rz*k}}
  const near=Math.max(0.000015,dist*0.02),far=clamp(near*2e5,3,40);const proj0=M4.persp(fov,asp,near,far),proj=state.lens>1e-4?M4.mul(M4.T(0,state.lens,0),proj0):proj0,vw=M4.lookAt(eye,cam.t,[0,1,0]),vp=M4.mul(proj,vw);   // lens shift: keeps the subject above the guide card
  lastInvVP=M4.inv(vp);lastVP=vp;lastEye=eye;spatialUpdate(eye,cam.t);
- const mi=microState(dist,asp,fov);
+ const mi=microState(dist,asp,fov);if(warmup){mi.on=true;mi.m=1}   // behind the loading screen: draw the close-up passes once so their first real use doesn't stall
  const blur=sstep(0.00008,0.0012,mach.omega*RC/60);   // 1/60 s exposure: at full speed the hills & dales smear out
  gl.disable(gl.BLEND);bindIBL();
  renderShadow(SH_MAIN,LM.vp,'shadow');
